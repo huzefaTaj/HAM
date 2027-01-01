@@ -85,6 +85,7 @@
 
 {% block content %}
 <div class="dashboard-header">
+  <a class="btn-primary" style="display:inline-block;text-decoration:none;margin-bottom:1rem" href="{% url 'annual_report' %}" download>↓ Download {{ year|add:"-1" }} annual report (PDF)</a>
   <h1>Hello, {{ request.user.get_full_name }}</h1>
   <p class="account-number">HAM Account Number: <span>{{ my_account.account_id|default:"—" }}</span></p>
 </div>

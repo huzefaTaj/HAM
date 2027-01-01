@@ -48,6 +48,7 @@ urlpatterns = [
     path('ledger/balance-sheet/', ledger_views.balance_sheet, name='balance_sheet'),
     path('rules/', rules_views.hello_rules, name='hello_rules'),
     path('dashboard/', dashboard_views.hello_dashboard, name='hello_dashboard'),
+    path('dashboard/annual-report.pdf', dashboard_views.annual_report, name='annual_report'),
     path('expenses/', expenses_views.hello_expenses, name='hello_expenses'),
     path('expenses/add/', expenses_views.add_transaction, name='add_transaction'),
     path('expenses/<str:txn_type>/<str:txn_id>/edit/', expenses_views.edit_transaction, name='edit_transaction'),

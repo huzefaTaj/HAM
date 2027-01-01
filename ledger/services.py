@@ -10,8 +10,10 @@ from ledger.models import Fine
 from payments.models import Payment
 
 
-def contribution_history(year, user_id=None):
+def contribution_history(year, user_id=None, *, through_date=None):
     payments = Payment.objects.filter(payment_type=Payment.Type.CONTRIBUTION, active=True)
+    if through_date is not None:
+        payments = payments.filter(created_at__date__lte=through_date)
     if user_id is not None:
         payments = payments.filter(savings_account__user_id=user_id)
     rows = (

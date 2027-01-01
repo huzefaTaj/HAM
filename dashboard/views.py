@@ -1,9 +1,11 @@
 from decimal import Decimal
 
 from django.db.models import Sum
+from django.http import HttpResponse
 from django.shortcuts import render
 from django.utils import timezone
 
+from dashboard.annual import annual_data, render_pdf
 from expenses.models import Expense
 from fd.models import FD
 from fd.services import compute_locked_amount
@@ -88,3 +90,11 @@ def hello_dashboard(request):
         'my_fine_remaining': my_fine_remaining,
         'year': year,
     })
+
+
+def annual_report(request):
+    year = timezone.now().year - 1
+    response = HttpResponse(render_pdf(annual_data(year)), content_type='application/pdf')
+    response['Content-Disposition'] = f'attachment; filename="HAM-annual-report-{year}.pdf"'
+    response['Cache-Control'] = 'private, no-store'
+    return response
