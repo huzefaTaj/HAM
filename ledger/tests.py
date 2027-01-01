@@ -1,7 +1,9 @@
 from unittest.mock import patch
 
+from django.conf import settings
 from django.test import RequestFactory, TestCase
 from django.utils import timezone
+from rest_framework_simplejwt.tokens import AccessToken
 
 from accounts.models import User
 from ledger.views import hello_ledger
@@ -59,3 +61,12 @@ class RolloverTests(TestCase):
         self.assertEqual(context['remaining_allowed'], 0)
         self.assertEqual(context['paid_this_year'], 6000)
         self.assert_balance(6000, 0)
+
+    def test_balance_sheet_renders_contributions(self):
+        self.user.must_change_password = False
+        self.user.save(update_fields=['must_change_password'])
+        self.client.cookies[settings.JWT_ACCESS_COOKIE] = str(AccessToken.for_user(self.user))
+        Payment.objects.create(savings_account=self.account, amount=6000)
+        response = self.client.get('/ledger/balance-sheet/')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context['totals']['contribution'], 6000)
