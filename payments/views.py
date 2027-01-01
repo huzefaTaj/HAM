@@ -10,12 +10,12 @@ from django.utils import timezone
 
 from accounts.models import User
 from core.constants import CURRENCY_SYMBOL
-from core.constants import ANNUAL_DUE, FINE_ALLOWED
+from core.constants import FINE_ALLOWED
 from core.decorators import role_required
 from expenses.models import Expense
 from income.models import Income
 from income.services import generate_income_payments
-from ledger.services import compute_fine_due, sync_fine
+from ledger.services import compute_fine_due, member_balance, sync_fine
 from payments.models import Payment
 from savings.models import SavingsAccount
 
@@ -232,18 +232,8 @@ def send_payment(request):
     year = timezone.now().year
     auto_approve = request.user.is_accountant or request.user.is_super_admin
 
-    paid_this_year = (
-        Payment.objects.filter(
-            savings_account=account,
-            payment_type=Payment.Type.CONTRIBUTION,
-            created_at__year=year,
-            active=True,
-        ).aggregate(total=Sum('amount'))['total']
-        or Decimal('0')
-    )
-    remaining_allowed = ANNUAL_DUE - paid_this_year
-    if remaining_allowed < 0:
-        remaining_allowed = Decimal('0')
+    monthly, remaining_allowed = member_balance(account, year) if account else ({}, Decimal('0'))
+    paid_this_year = sum(monthly.values(), Decimal('0'))
 
     fine_due = compute_fine_due(account, year=year)
 
@@ -264,11 +254,8 @@ def send_payment(request):
 
         if amount is not None and not error:
             if payment_type == Payment.Type.CONTRIBUTION:
-                if paid_this_year + amount > ANNUAL_DUE:
-                    error = (
-                        f'This would exceed your annual contribution limit of '
-                        f'{ANNUAL_DUE}. You can deposit up to {remaining_allowed} more this year.'
-                    )
+                if amount > remaining_allowed:
+                    error = f'You can deposit up to {remaining_allowed} in outstanding contributions.'
                 else:
                     payment = Payment.objects.create(
                         savings_account=account,
@@ -280,6 +267,8 @@ def send_payment(request):
                     )
                     if auto_approve:
                         _apply_approved_payment(payment)
+                        monthly, remaining_allowed = member_balance(account, year)
+                        paid_this_year = sum(monthly.values(), Decimal('0'))
                         success = 'Payment approved and applied.'
                     else:
                         success = 'Payment submitted — pending accountant approval.'

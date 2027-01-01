@@ -210,7 +210,7 @@
 	<div class="form-card">
 	  <h1>Send Payment</h1>
 		  <p class="form-hint">
-		    Contributed {{ CURRENCY_SYMBOL }}{{ paid_this_year|floatformat:2 }} this year ·
+		    Older dues are paid first. Credited {{ CURRENCY_SYMBOL }}{{ paid_this_year|floatformat:2 }} this year ·
 		    up to {{ CURRENCY_SYMBOL }}{{ remaining_allowed|floatformat:2 }} more allowed ·
 		    {% if FINE_ALLOWED %}
 		    outstanding fine: {{ CURRENCY_SYMBOL }}{{ fine_due|floatformat:2 }}

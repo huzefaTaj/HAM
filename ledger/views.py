@@ -1,14 +1,12 @@
-from collections import defaultdict
 from decimal import Decimal
 
 from django.db.models import Sum
-from django.db.models.functions import Coalesce, ExtractMonth, ExtractYear
 from django.shortcuts import render
 from django.utils import timezone
 
 from accounts.models import User
 from core.constants import ANNUAL_DUE, FINE_ALLOWED, MONTHLY_FINE
-from ledger.services import missed_months, sync_fine
+from ledger.services import contribution_balance, contribution_history, missed_months, sync_fine
 from payments.models import Payment
 from savings.models import SavingsAccount
 
@@ -18,17 +16,7 @@ def hello_ledger(request):
     year = now.year
     elapsed_months = now.month - 1  # fully-completed months so far this year
 
-    contributions = (
-        Payment.objects.filter(payment_type=Payment.Type.CONTRIBUTION, active=True)
-        .annotate(effective_year=Coalesce('applies_to_year', ExtractYear('created_at')))
-        .filter(effective_year=year)
-        .annotate(month=ExtractMonth('created_at'))
-        .values('savings_account__user_id', 'month')
-        .annotate(total=Sum('amount'))
-    )
-    paid_by_user_month = defaultdict(dict)
-    for row in contributions:
-        paid_by_user_month[row['savings_account__user_id']][row['month']] = row['total']
+    history = contribution_history(year)
 
     fine_paid_by_user = {}
     if FINE_ALLOWED:
@@ -43,7 +31,8 @@ def hello_ledger(request):
     members = User.objects.exclude(role=User.Role.SUPER_ADMIN).order_by('first_name', 'last_name')
     for user in members:
         account = user.savings_accounts.order_by('created_at').first()
-        month_totals = paid_by_user_month.get(user.id, {})
+        start_year = account.created_at.year if account else user.created_at.year
+        month_totals, dues_remaining = contribution_balance(history[user.id], start_year, year)
         paid_this_year = sum(month_totals.values(), Decimal('0'))
 
         fine = Decimal('0')
@@ -56,10 +45,6 @@ def hello_ledger(request):
 
         if account:
             sync_fine(account, fine)
-
-        dues_remaining = ANNUAL_DUE - paid_this_year
-        if dues_remaining < 0:
-            dues_remaining = Decimal('0')
 
         total_remaining = dues_remaining + (fine if FINE_ALLOWED else Decimal('0'))
 

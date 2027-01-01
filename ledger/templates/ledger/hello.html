@@ -68,7 +68,7 @@
 {% block content %}
 <div class="ledger-header">
   <h1>Ledger</h1>
-  <span class="ledger-meta">Annual due: {{ CURRENCY_SYMBOL }}{{ annual_due|floatformat:2 }} · {{ year }}</span>
+  <span class="ledger-meta">Annual due: {{ CURRENCY_SYMBOL }}{{ annual_due|floatformat:2 }} · {{ year }} · Payments clear older dues first.</span>
 </div>
 
 <div class="table-responsive">
@@ -81,7 +81,7 @@
       {% if FINE_ALLOWED %}
       <th>Fine</th>
       {% endif %}
-      <th>Remaining</th>
+      <th>Total Remaining</th>
     </tr>
   </thead>
   <tbody>
