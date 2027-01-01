@@ -1,20 +1,17 @@
-"""Send one HAM annual report to Huzefa. Run with env/bin/python send_annual_report.py."""
+"""Send the HAM report separately to all active users. Run with env/bin/python send_annual_report.py."""
 
 import os
+from html import escape
 
 import django
 from django.conf import settings
 from django.core.mail import EmailMultiAlternatives
+from django.core.validators import validate_email
 from django.utils import timezone
 
-RECIPIENT = "huzefataj8@gmail.com"
 
-
-def build_email():
-    from dashboard.annual import annual_data, render_pdf
-
-    year = timezone.now().year - 1
-    report = annual_data(year)
+def build_email(user, year, report, pdf):
+    name = user.get_full_name() or "HAM member"
     growth = report["growth"]
     rate = f"{growth:+.2f}%" if growth is not None else "N/A"
     filename = f"HAM-Annual-Report-{year}.pdf"
@@ -31,7 +28,7 @@ def build_email():
     ]
     period = f"1 January {year} through 1 January {year + 1}, inclusive"
     summary = "\n".join(f"{label}   ₹{amount:,.2f}" for label, amount, _ in highlights)
-    plain = f"""Dear Huzefa Taj,
+    plain = f"""Dear {name},
 
 Your annual financial report for {year} is attached.
 The figures cover {period}.
@@ -65,7 +62,7 @@ Please keep this report confidential and do not forward it outside HAM.
 <span style="color:#b9d7e5">{year} &nbsp; • &nbsp; A Year in Review</span>
 </td></tr>
 <tr><td style="padding:28px;font-size:15px;line-height:1.65">
-<h2 style="font-size:19px;margin:0">Dear Huzefa Taj,</h2>
+<h2 style="font-size:19px;margin:0">Dear {escape(name)},</h2>
 <p>Your annual financial report for {year} is attached.</p>
 <div style="background:#ecfdf5;border-radius:12px;padding:22px;text-align:center;color:#065f46">
 <strong style="font-size:12px;letter-spacing:1px">TOTAL CLOSING SAVINGS</strong>
@@ -94,21 +91,41 @@ individual member balances, interest earned, expenses and outstanding contributi
         subject=f"HAM | Annual Financial Report {year} — A Year in Review",
         body=plain,
         from_email=settings.DEFAULT_FROM_EMAIL,
-        to=[RECIPIENT],
+        to=[user.email],
     )
     email.attach_alternative(html, "text/html")
-    email.attach(filename, render_pdf(report), "application/pdf")
+    email.attach(filename, pdf, "application/pdf")
     return email
 
 
 def main():
     os.environ.setdefault("DJANGO_SETTINGS_MODULE", "ham.settings")
     django.setup()
-    if settings.EMAIL_BACKEND.endswith("console.EmailBackend"):
-        raise SystemExit("Configure an outgoing email backend in .env before sending.")
-    if build_email().send(fail_silently=False) != 1:
-        raise SystemExit("The email backend did not accept the message.")
-    print(f"Email with PDF submitted to {RECIPIENT}.")
+    from accounts.models import User
+    from dashboard.annual import annual_data, render_pdf
+
+    if settings.EMAIL_BACKEND != "django.core.mail.backends.smtp.EmailBackend":
+        raise SystemExit("Configure SMTP in .env before sending.")
+
+    year = timezone.now().year - 1
+    report = annual_data(year)
+    pdf = render_pdf(report)
+    failures = []
+    accepted = 0
+    for user in User.objects.filter(active=True).order_by("email"):
+        try:
+            validate_email(user.email)
+            message = build_email(user, year, report, pdf)
+            if message.send(fail_silently=False) != 1:
+                failures.append((user.email, "No acceptance confirmation"))
+                continue
+            accepted += 1
+        except Exception as exc:
+            failures.append((user.email or str(user.pk), type(exc).__name__))
+
+    print(f"SMTP accepted {accepted} report(s). Failed or unconfirmed: {len(failures)}")
+    for address, reason in failures:
+        print(f"{address} ({reason})")
 
 
 if __name__ == "__main__":
